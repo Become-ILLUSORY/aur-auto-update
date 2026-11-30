@@ -55,9 +55,12 @@ ver_cmp() {
 # pkgrel）已由 pick_mirror 的"优先保持当前已用镜像"解决，因此可以有备份。
 # 顺序即优先级：首选不可用才降到下一个。
 #
-# 2026-11-28 实测：
-#   cdn.gh-proxy.org 16/16 返回真实文件字节（CNAME → www.gh-proxy.com，同源）
-#   gh-proxy.com 同等可用（与上面同一后端，故不再单列）      → 换用 cdn.gh-proxy.org
+# 2026-11-30 实测（以 flclash 49MB deb 完整下载为准）：
+#   ghfast.top      单条 30s 内下完整个 49MB（3.7MB/s），sha256 与上游锁值一致 → 首选
+#   gh-proxy.com    约 0.6MB/s，作备用
+#   cdn.gh-proxy.org 仅约 0.1–0.2MB/s，下载中途常甩 503（makepkg 于是 600s 一重试、
+#                   永远卡死）→ 移出白名单。注意"保持当前镜像"逻辑：只要它还在名单里
+#                   就会被一直沿用、永不迁移，必须移除才会切走。
 # 历史：gh-proxy.cn 稳定 503 → 移除；ghproxy.net 真实 IP 不可达 → 移除。
 # 曾经的 403（"Access to proxy rules is forbidden"）已恢复，探测取真实字节
 # 可区分"真代理下载"与"只回落地页"。
@@ -65,7 +68,8 @@ ver_cmp() {
 # 探测只在维护端（update-all.sh / CI）发生：PKGBUILD 是静态文件，AUR 用户
 # makepkg 时不会探测，最终仍指向选定镜像；用户可 makepkg GH_MIRROR=... 覆盖。
 GH_MIRRORS=(
-  "https://cdn.gh-proxy.org"
+  "https://ghfast.top"
+  "https://gh-proxy.com"
 )
 
 # 探测某镜像能否代理给定 GitHub URL（取前 1KB）。
