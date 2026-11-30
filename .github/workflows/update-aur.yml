@@ -10,14 +10,18 @@ on:
         description: '强制重建 oplus-connect（忽略 BUILD_SHA 对比）'
         type: boolean
         default: false
+      force-rebuild-umbriel:
+        description: '强制重建 umbriel（忽略 BUILD_SHA 对比）'
+        type: boolean
+        default: false
 
 jobs:
   update:
     runs-on: ubuntu-latest
-    # 串行等 build-oplus：update-all.sh 读 oplus release asset 的 digest，
-    # 必须先等新产物发布完，否则吃不到重新编译的结果（digest 对不上）。
-    # if: always() 保证 build-oplus 失败时其余包不受影响照常更新。
-    needs: build-oplus
+    # 串行等 build-oplus / build-umbriel：update-all.sh 读它们 release asset 的
+    # digest，必须先等新产物发布完，否则吃不到重新编译的结果（digest 对不上）。
+    # if: always() 保证 build job 失败时其余包不受影响照常更新。
+    needs: [build-oplus, build-umbriel]
     if: always()
     container:
       image: archlinux:latest
@@ -233,6 +237,160 @@ jobs:
           # 步骤摘要：发布成功后给出可复制的安装命令
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "## oplus-connect 构建发布" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 上游 commit：\`${commit:0:12}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 包文件：\`$pkg\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 安装：\`sudo pacman -U <release-asset>\`" >> "$GITHUB_STEP_SUMMARY"
+
+  build-umbriel:
+    # umbriel：Noctalia 团队的 wlroots 合成器（C++23/meson）。上游无 tag/release，
+    # main 有新 commit 就用 cachyos-v3 容器重编译出 .pkg.tar.zst，发布到本仓库
+    # GitHub Release（tag: umbriel-latest）。跳过判断用 release body 里的 BUILD_SHA。
+    # 容器用 cachyos/cachyos-v3：x86-64-v3 优化包（用户在跑 CachyOS）。
+    runs-on: ubuntu-latest
+    container:
+      image: cachyos/cachyos-v3:latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: 安装基础工具（容器无 git/gh，必须先装再用）
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed github-cli git sudo ca-certificates jq
+
+      - name: 查询上游最新 commit
+        id: upstream
+        run: |
+          sha="$(git ls-remote https://github.com/noctalia-dev/umbriel.git refs/heads/main | awk '{print $1}')"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "!! 无法获取上游 sha: $sha"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "上游 main = ${sha:0:12}"
+
+      - name: 对比上次已构建版本
+        id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last="$(gh release view umbriel-latest -R "$GITHUB_REPOSITORY" --json body --jq '.body' 2>/dev/null | sed -n 's/^BUILD_SHA: \([0-9a-f]\{40\}\)$/\1/p' || true)"
+          echo "last=$last" >> "$GITHUB_OUTPUT"
+          if [[ "${{ inputs.force-rebuild-umbriel }}" == "true" ]]; then
+            echo "手动强制重建"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$last" && "$last" == "${{ steps.upstream.outputs.sha }}" ]]; then
+            echo "上游无新 commit，跳过构建"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 检出上游源码（固定 commit）
+        if: steps.last.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: noctalia-dev/umbriel
+          ref: ${{ steps.upstream.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: umbriel-src
+
+      - name: 检出本仓库（取 build/umbriel/PKGBUILD）
+        if: steps.last.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          path: aur-auto-update
+
+      - name: 安装构建依赖并建普通用户（makepkg 拒绝 root）
+        if: steps.last.outputs.skip != 'true'
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed base-devel git sudo github-cli zstd
+          # 从 build PKGBUILD 解析 makedepends 并安装（只留合法包名字符）
+          mapfile -t deps < <(bash -c 'source aur-auto-update/build/umbriel/PKGBUILD && printf "%s\n" "${makedepends[@]}"' \
+            | grep -xE '^[[:alnum:]@._+-]+$' | sort -u)
+          ((${#deps[@]} > 0)) || { echo "!! 没解析到任何依赖"; exit 1; }
+          pacman -S --noconfirm --needed "${deps[@]}"
+          useradd -m builder
+          chown -R builder:builder "${GITHUB_WORKSPACE}"
+
+      - name: 断言 x86-64-v3 构建环境
+        if: steps.last.outputs.skip != 'true'
+        run: |
+          # cachyos-v3 镜像的差异就在于 /etc/makepkg.conf 的 CFLAGS/CXXFLAGS 带
+          # -march=x86-64-v3。makepkg 内部会读该文件；这里先确认，避免镜像变更
+          # 后仍在无 v3 优化的情况下构建（那就是个错误的"v3"包）。
+          grep -E '^(CFLAGS|CXXFLAGS)=' /etc/makepkg.conf || { echo "!! /etc/makepkg.conf 无 CFLAGS"; exit 1; }
+          if ! grep -E '^CFLAGS=.*-march=x86-64-v3' /etc/makepkg.conf >/dev/null; then
+            echo "!! 该容器的 makepkg.conf 不含 -march=x86-64-v3，不是 v3 构建环境"; exit 1
+          fi
+          echo "确认：makepkg.conf 使用 -march=x86-64-v3"
+
+      - name: 构建 .pkg.tar.zst
+        if: steps.last.outputs.skip != 'true'
+        run: |
+          # 用本地已 checkout 的固定 commit 源码构建（UMBRIEL_SRC_DIR），不联网克隆。
+          src_dir="$PWD/umbriel-src"
+          runuser -u builder -- env HOME=/home/builder UMBRIEL_SRC_DIR="$src_dir" \
+            bash -c 'cd aur-auto-update/build/umbriel && makepkg --nocheck --noconfirm --nosign'
+          pkg=$(ls aur-auto-update/build/umbriel/*.pkg.tar.zst | head -1)
+          [[ -n "$pkg" ]] || { echo "!! 未生成 pkg.tar.zst"; exit 1; }
+          echo "=== 产物 ==="; ls -la "$pkg"
+          bsdtar -xOf "$pkg" .PKGINFO | grep -iE '^(pkgver|arch|builddate) ' || true
+          sha256sum "$pkg"
+
+      - name: 上传构建产物（发布失败也留包）
+        if: steps.last.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: umbriel-${{ steps.upstream.outputs.sha }}
+          path: aur-auto-update/build/umbriel/*.pkg.tar.zst
+          if-no-files-found: error
+
+      - name: 安装测试（装不上则失败，不发布）
+        if: steps.last.outputs.skip != 'true'
+        run: |
+          pkg=$(ls aur-auto-update/build/umbriel/*.pkg.tar.zst | head -1)
+          [[ -n "$pkg" ]] || { echo "!! 未找到 pkg.tar.zst"; exit 1; }
+          pacman -U --noconfirm "$pkg"
+          pacman -Q umbriel
+          # 合成器无 --version 之类可跑，这里用 ldd 确认二进制动态依赖全部可解析
+          # （depends 漏声明会在此暴露）。ldd 输出中不得出现 “not found”。
+          bin=/usr/bin/umbriel
+          [[ -x "$bin" ]] || { echo "!! 未安装 $bin"; exit 1; }
+          missing="$(ldd "$bin" | grep -i 'not found' || true)"
+          if [[ -n "$missing" ]]; then
+            echo "!! umbriel 存在未解析的动态依赖："; echo "$missing"; exit 1
+          fi
+          echo "ldd 动态依赖全部可解析"
+
+      - name: 发布到 GitHub Release
+        if: steps.last.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory '*'
+          repo="$GITHUB_REPOSITORY"
+          commit="${{ steps.upstream.outputs.sha }}"
+          pkg=$(ls aur-auto-update/build/umbriel/*.pkg.tar.zst | head -1)
+          [[ -n "$pkg" ]] || { echo "!! 未找到 pkg.tar.zst"; exit 1; }
+          pkg=$(basename "$pkg")
+          # 同 tag 重复发布：先删后建（幂等）
+          if gh release view umbriel-latest -R "$repo" >/dev/null 2>&1; then
+            gh release delete umbriel-latest -R "$repo" --yes --cleanup-tag
+          fi
+          gh release create umbriel-latest -R "$repo" \
+            --latest \
+            --title "umbriel" \
+            --notes "BUILD_SHA: $commit
+            由 aur-auto-update CI 用 cachyos-v3 自动构建（noctalia-dev/umbriel@${commit:0:12}）
+
+            安装: sudo pacman -U $pkg" \
+            "aur-auto-update/build/umbriel/$pkg"
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## umbriel 构建发布" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "- 上游 commit：\`${commit:0:12}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- 包文件：\`$pkg\`" >> "$GITHUB_STEP_SUMMARY"

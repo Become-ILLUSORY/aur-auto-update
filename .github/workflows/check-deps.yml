@@ -12,6 +12,7 @@ on:
     paths:
       - 'packages/**'
       - 'bootstrap/**'
+      - 'build/**'
       - 'scripts/check-deps.sh'
       - 'scripts/check-install-deps.sh'
       - 'scripts/check-upstream-deps.py'

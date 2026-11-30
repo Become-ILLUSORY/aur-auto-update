@@ -14,6 +14,7 @@
 | `uu-remote-linux-private-bin` | VallierDev/uu-remote-linux | release | 非官方 UU 远程被控端，source 走 GitHub 镜像加速（`lib/common.sh` 按可用性优选），镜像官方 .deb 布局，双架构 checksum 锁伴随 .sha256 |
 | `oplus-connect-private-bin` | YuKongA/oplus-connect（本仓库 build-oplus 自编译） | 本仓库 GitHub Release | CI 用 cachyos-v3 编译出 `.pkg.tar.zst` 发到 `oplus-connect-latest`，AUR 包重打包它；版本=上游 git rev-count `1.0.0.r<N>.g<sha>`，checksum 取 Release asset digest |
 | `misterdownloadmanager-private-bin` | anefzaoui/misterdownloadmanager | release | 预编译 Linux tar.gz 重打包，checksum 取上游 `SHA256SUMS.txt`；上游 tar.gz 不含 `.desktop`/图标，由 PKGBUILD 补 |
+| `umbriel-git-v3-bin` | noctalia-dev/umbriel（本仓库 build-umbriel 自编译） | 本仓库 GitHub Release | CI 用 `cachyos/cachyos-v3` 编译出 `.pkg.tar.zst` 发到 `umbriel-latest`，AUR 包重打包它；版本=上游 git rev-count `0.1.0.r<N>.g<sha>`，checksum 取 Release asset digest。上游无 tag/release，只跟 main |
 
 craft 系列（14 个）：`wordcraft` `deckcraft` `photocraft` `vectorcraft` `filmcraft` `lightcraft` `pdfcraft` `effectcraft` `designcraft` `figcraft` `soundcraft` `cadcraft` `gridcraft` `texturecraft`，均为 `*-private-bin` 自用包，脚本由 `/tmp` 生成的统一模板派生。
 
@@ -61,7 +62,20 @@ AUR_PUSH=0 bash update-all.sh
 
 - `AUR_SSH_KEY`：你访问 `aur.archlinux.org` 的 SSH 私钥全文（`ssh-keygen` 生成的那个 `id_ed25519` 内容）。对应公钥要已在 AUR 账户页面登记。
 
-workflow（`.github/workflows/update-aur.yml`）每 6 小时自动跑一次，也可在 Actions 页面手动触发（`workflow_dispatch`）。需要在 Change 确认时保证 SSH `aur` 用户可 push 你的包。
+workflow（`.github/workflows/update-aur.yml`）每天 22:30 UTC 自动跑一次，也可在 Actions 页面手动触发（`workflow_dispatch`；`force-rebuild-oplus` / `force-rebuild-umbriel` 可强制重编）。
+
+> 自编译包（`oplus-connect`、`umbriel`）先由 `build-*` job 用容器编译出 `.pkg.tar.zst` 发到本仓库 Release，`update` job 再读 Release 里的资产 digest 更新对应 AUR 包。所以这两个包在 AUR 上的版本会滞后最多一轮（构建产物发布后，下一次 `update-all.sh` 才同步）。`build-*` job 失败不影响其余包更新（`if: always()`）。
+
+- `build-oplus`：`archlinux:latest` 容器（官方 rust 无 AVX-512，避免 cachyos-v3 `target-cpu=native` 编出 zmm 指令在无 AVX-512 的 CPU 上 SIGILL）。
+- `build-umbriel`：`cachyos/cachyos-v3` 容器，`-march=x86-64-v3` 由镜像的 `/etc/makepkg.conf` 注入，产物面向 x86-64-v3。
+
+## 新增一个自编译包（源码构建 → Release → AUR 重打包）
+
+参照 `umbriel`：
+1. `build/<upstream>/PKGBUILD`：源码构建用，`pkgver()` 从源码 git 生成单调递增版本（如 `0.1.0.r<N>.g<sha>`），构建依赖写全在 `makedepends`。
+2. `.github/workflows/update-aur.yml` 里复制 `build-umbriel` 改仓库/镜像/tag。
+3. `bootstrap/<pkg>/` 放 AUR 侧重打包 PKGBUILD（`source` 指向本仓库 Release asset + gh-proxy，`package()` 用 `bsdtar` 解包），`makepkg --printsrcinfo > .SRCINFO`。
+4. `packages/pkg-<pkg>.sh`：仿 `pkg-umbriel-git-v3-bin.sh`，从 Release asset 名解析版本、取 `.digest`，字符串相等判更新。
 
 ## 新增一个包
 

@@ -9,6 +9,8 @@
 
 set -uo pipefail
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
 AUR_BASE="${AUR_BASE:-https://aur.archlinux.org}"
 OUT="${OUT:-/tmp/deps-report}"
 SUMMARY="${REPORT:-}"
@@ -36,7 +38,14 @@ for pkg in "${PKGS[@]}"; do
   rm -rf "$work"
   mkdir -p "$work"
 
-  if ! curl -fsSL --retry 3 --max-time 60 \
+  # 自编译包（如 umbriel-git-v3-bin）在 AUR 上是“重打包”包，其 PKGBUILD 只有在
+  # bootstrap/ 里才有；AUR 网页接口取不到。优先用本仓库 bootstrap/，其次 build/，
+  # 都没有才回退到 AUR。
+  if [[ -f "$ROOT/bootstrap/$pkg/PKGBUILD" ]]; then
+    cp "$ROOT/bootstrap/$pkg/PKGBUILD" "$work/PKGBUILD"
+  elif [[ -f "$ROOT/build/$pkg/PKGBUILD" ]]; then
+    cp "$ROOT/build/$pkg/PKGBUILD" "$work/PKGBUILD"
+  elif ! curl -fsSL --retry 3 --max-time 60 \
       "$AUR_BASE/cgit/aur.git/plain/PKGBUILD?h=$pkg" -o "$work/PKGBUILD"; then
     printf '%s\t%s\t%s\tERROR\t%s\n' "$pkg" "-" "-" "取不到 AUR PKGBUILD" >> "$TSV"
     echo "  !! 取不到 PKGBUILD"

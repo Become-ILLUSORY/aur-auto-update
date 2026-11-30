@@ -1,0 +1,68 @@
+# CI 专用：从本地已 checkout 的 umbriel 源码构建 x86-64-v3 二进制包。
+# 由 .github/workflows/update-aur.yml 的 build-umbriel job 在 cachyos-v3 容器内
+# 调用；UMBRIEL_SRC_DIR 指向已 checkout 的上游源码目录（固定 commit）。
+# 产物名 umbriel-<pkgver>-1-x86_64.pkg.tar.zst 发到本仓库 Release，
+# 由 AUR 包 umbriel-git-v3-bin 重打包。
+pkgname=umbriel
+pkgver=0.1.0.r0.g0000000
+pkgrel=1
+pkgdesc='A Wayland compositor built on wlroots'
+arch=('x86_64')
+url='https://github.com/noctalia-dev/umbriel'
+license=('MIT')
+depends=(
+  'glibc' 'gcc-libs' 'cairo' 'pango' 'jemalloc' 'lcms2' 'libdrm' 'libdisplay-info'
+  'libei' 'libglvnd' 'libinput' 'libxcb' 'xcb-util-wm' 'libxkbcommon' 'mesa'
+  'pixman' 'systemd-libs' 'tomlplusplus' 'wayland' 'wlroots0.20'
+)
+optdepends=(
+  'xorg-xwayland: X11 application support when general.xwayland is enabled'
+  'xdg-desktop-portal-umbriel: ScreenCast / Screenshot / InputCapture portal backend'
+  'ttf-font: a usable font stack for internal overlays and config diagnostics'
+)
+makedepends=(
+  'git' 'meson' 'ninja' 'pkgconf' 'glibc' 'gcc-libs' 'gcc'
+  'wayland' 'wayland-protocols' 'wlroots0.20'
+  'cairo' 'pango' 'jemalloc' 'lcms2' 'libdrm' 'libdisplay-info' 'libei'
+  'libglvnd' 'libinput' 'libxcb' 'xcb-util-wm' 'libxkbcommon' 'mesa' 'pixman'
+  'systemd-libs' 'tomlplusplus' 'nlohmann-json'
+)
+
+# CI 已把上游源码 checkout 到 $UMBRIEL_SRC_DIR 并固定 commit，这里直接用它，
+# 不再联网克隆；source 数组因此为空。
+_src="${UMBRIEL_SRC_DIR:-$srcdir/umbriel}"
+if [[ -z "${UMBRIEL_SRC_DIR:-}" ]]; then
+  source=('umbriel::git+https://github.com/noctalia-dev/umbriel.git')
+else
+  source=()
+fi
+sha256sums=()
+
+pkgver() {
+  local d="${UMBRIEL_SRC_DIR:-$srcdir/umbriel}"
+  cd "$d"
+  local version
+  version="$(tr -d '[:space:]' < VERSION)"
+  printf '%s.r%s.g%s' "$version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+# 注意：不能用 arch-meson（它强制 --buildtype=plain，与下面对 buildtype 的要求
+# 冲突）。x86-64-v3 的 -march 由 cachyos-v3 容器的 makepkg.conf CFLAGS/CXXFLAGS
+# 提供（-march=x86-64-v3 等），meson 会读取 CXXFLAGS 注入。
+build() {
+  cd "$UMBRIEL_SRC_DIR"
+  meson setup build \
+    --prefix=/usr \
+    --buildtype=release \
+    --wrap-mode=nodownload \
+    -Db_ndebug=true \
+    -Dtests=disabled \
+    -Dharness=disabled
+  meson compile -C build
+}
+
+package() {
+  cd "$UMBRIEL_SRC_DIR"
+  DESTDIR="$pkgdir" meson install -C build --no-rebuild
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
