@@ -315,16 +315,20 @@ jobs:
           useradd -m builder
           chown -R builder:builder "${GITHUB_WORKSPACE}"
 
-      - name: 断言 x86-64-v3 构建环境
+      - name: 配置 x86-64-v3 编译标志
         if: steps.last.outputs.skip != 'true'
         run: |
-          # cachyos-v3 镜像的差异就在于 /etc/makepkg.conf 的 CFLAGS/CXXFLAGS 带
-          # -march=x86-64-v3。makepkg 内部会读该文件；这里先确认，避免镜像变更
-          # 后仍在无 v3 优化的情况下构建（那就是个错误的"v3"包）。
-          grep -E '^(CFLAGS|CXXFLAGS)=' /etc/makepkg.conf || { echo "!! /etc/makepkg.conf 无 CFLAGS"; exit 1; }
-          if ! grep -E '^CFLAGS=.*-march=x86-64-v3' /etc/makepkg.conf >/dev/null; then
-            echo "!! 该容器的 makepkg.conf 不含 -march=x86-64-v3，不是 v3 构建环境"; exit 1
-          fi
+          # 注意：cachyos/cachyos-v3 镜像只是把 pacman 源换成 v3 优化仓库，它的
+          # /etc/makepkg.conf 仍是 Arch 默认的 -march=x86-64，并不会自动 v3 编译。
+          # 所以这里显式把 CFLAGS 的 -march 改成 x86-64-v3（CXXFLAGS="$CFLAGS ..."
+          # 会自动继承）。-mtune 保持 generic（只影响调度，不扩 ISA），确保不引入
+          # AVX-512——目标是 x86-64-v3（AVX2/FMA/BMI2），无 AVX-512 的 CPU 可跑。
+          sed -i -E 's/-march=[^ ]+/-march=x86-64-v3/g' /etc/makepkg.conf
+          sed -i -E 's/-mtune=[^ ]+/-mtune=generic/g' /etc/makepkg.conf
+          echo "=== 配置后 makepkg.conf ==="
+          grep -E '^(CFLAGS|CXXFLAGS)=' /etc/makepkg.conf
+          grep -E '^CFLAGS=.*-march=x86-64-v3' /etc/makepkg.conf >/dev/null \
+            || { echo "!! CFLAGS 未包含 -march=x86-64-v3"; exit 1; }
           echo "确认：makepkg.conf 使用 -march=x86-64-v3"
 
       - name: 构建 .pkg.tar.zst

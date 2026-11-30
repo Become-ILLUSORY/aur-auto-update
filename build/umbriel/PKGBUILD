@@ -47,8 +47,9 @@ pkgver() {
 }
 
 # 注意：不能用 arch-meson（它强制 --buildtype=plain，与下面对 buildtype 的要求
-# 冲突）。x86-64-v3 的 -march 由 cachyos-v3 容器的 makepkg.conf CFLAGS/CXXFLAGS
-# 提供（-march=x86-64-v3 等），meson 会读取 CXXFLAGS 注入。
+# 冲突）。x86-64-v3 的 -march 由 CI 在构建前改写 /etc/makepkg.conf 的
+# CFLAGS/CXXFLAGS 注入（cachyos-v3 镜像本身不改 makepkg.conf），meson 会读取
+# CXXFLAGS 并据此编译。
 build() {
   cd "$UMBRIEL_SRC_DIR"
   meson setup build \
