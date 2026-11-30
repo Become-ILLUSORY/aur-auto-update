@@ -50,6 +50,9 @@ pkgver() {
 # 冲突）。x86-64-v3 的 -march 由 CI 在构建前改写 /etc/makepkg.conf 的
 # CFLAGS/CXXFLAGS 注入（cachyos-v3 镜像本身不改 makepkg.conf），meson 会读取
 # CXXFLAGS 并据此编译。
+# LTO 同样由 makepkg 注入：makepkg.conf 的 OPTIONS 含 lto 时，makepkg 会把
+# LTOFLAGS(-flto=auto) 追加进 CFLAGS/CXXFLAGS/LDFLAGS，meson 继承之。因此不要在
+# meson 里再写 -Db_lto=true（会与注入的 -flto 重复，且属于多余的默认开启项）。
 build() {
   cd "$UMBRIEL_SRC_DIR"
   meson setup build \

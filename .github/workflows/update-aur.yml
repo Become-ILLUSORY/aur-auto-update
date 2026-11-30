@@ -331,6 +331,22 @@ jobs:
             || { echo "!! CFLAGS 未包含 -march=x86-64-v3"; exit 1; }
           echo "确认：makepkg.conf 使用 -march=x86-64-v3"
 
+          # --- 保证 LTO 开启 ---
+          # C++ 合成器用 LTO 能拿到跨 TU 的内联/死代码消除收益。Arch/CachyOS 的
+          # makepkg 在 OPTIONS 含 lto 时会自动把 LTOFLAGS(-flto=auto，并行 LTO)
+          # 追加进 CFLAGS/CXXFLAGS/LDFLAGS 并 export 给 meson，故默认就带 LTO。
+          # 这里显式加固（去掉禁用、保证启用、锁定 LTOFLAGS），避免镜像
+          # makepkg.conf 变体造成无声退化为无 LTO 构建；构建步骤还会断言 compile
+          # 命令确实带 -flto。
+          sed -i -E 's/(^|[[:space:]])!lto([[:space:]]|\))/\1lto\2/g' /etc/makepkg.conf
+          grep -qE '(^|[[:space:]])lto([[:space:]]|\)|$)' /etc/makepkg.conf \
+            || sed -i -E 's/^(OPTIONS=\([^)]*)\)/\1 lto)/' /etc/makepkg.conf
+          sed -i -E 's/^LTOFLAGS=.*/LTOFLAGS="-flto=auto"/' /etc/makepkg.conf
+          grep -E '^(OPTIONS|LTOFLAGS)=' /etc/makepkg.conf
+          grep -qE '(^|[[:space:]])lto([[:space:]]|\)|$)' /etc/makepkg.conf \
+            || { echo "!! OPTIONS 未启用 lto"; exit 1; }
+          echo "确认：makepkg 将注入 -flto=auto（LTO 开启）"
+
       - name: 构建 .pkg.tar.zst
         if: steps.last.outputs.skip != 'true'
         run: |
@@ -338,6 +354,13 @@ jobs:
           src_dir="$PWD/umbriel-src"
           runuser -u builder -- env HOME=/home/builder UMBRIEL_SRC_DIR="$src_dir" \
             bash -c 'cd aur-auto-update/build/umbriel && makepkg --nocheck --noconfirm --nosign'
+          # 断言编译真的带上了 -flto（防止 makepkg.conf 变体让 LTO 静默失效）。
+          # meson 会把继承的 CXXFLAGS/LDFLAGS（含 makepkg 注入的 -flto=auto）写进
+          # build.ninja；build 目录建在 UMBRIEL_SRC_DIR 下（= $src_dir/build）。
+          # 注意 ubuntu-latest 宿主是 4 核，-flto=auto 默认约 4 个 lto 进程。
+          grep -qE '\-flto(=auto)?' "$src_dir/build/build.ninja" 2>/dev/null \
+            || { echo "!! build.ninja 未见 -flto，LTO 未生效"; exit 1; }
+          echo "确认：构建带 -flto（LTO 生效）"
           pkg=$(ls aur-auto-update/build/umbriel/*.pkg.tar.zst | head -1)
           [[ -n "$pkg" ]] || { echo "!! 未生成 pkg.tar.zst"; exit 1; }
           echo "=== 产物 ==="; ls -la "$pkg"
