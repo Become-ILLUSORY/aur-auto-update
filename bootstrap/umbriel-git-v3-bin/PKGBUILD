@@ -10,9 +10,6 @@ pkgrel=1
 pkgdesc='A Wayland compositor built on wlroots（自用维护，CI 自编译 x86-64-v3 重打包版）'
 arch=('x86_64')
 url='https://github.com/noctalia-dev/umbriel'
-# GitHub 下载加速镜像；换镜像可 makepkg GH_MIRROR=https://另一镜像/
-_gh_mirror="${GH_MIRROR:-https://ghfast.top/}"
-_gh_mirror="${_gh_mirror%/}/"
 license=('MIT')
 depends=(
   'glibc' 'gcc-libs' 'cairo' 'pango' 'jemalloc' 'lcms2' 'libdrm' 'libdisplay-info'
@@ -26,7 +23,7 @@ optdepends=(
 )
 provides=('umbriel')
 conflicts=('umbriel' 'umbriel-git')
-source=("${pkgname}-${pkgver}.pkg.tar.zst::${_gh_mirror}https://github.com/Become-ILLUSORY/aur-auto-update/releases/download/umbriel-latest/umbriel-${pkgver}-1-x86_64.pkg.tar.zst")
+source=("${pkgname}-${pkgver}.pkg.tar.zst::https://github.com/Become-ILLUSORY/aur-auto-update/releases/download/umbriel-latest/umbriel-${pkgver}-1-x86_64.pkg.tar.zst")
 sha256sums=('SKIP')
 
 package() {

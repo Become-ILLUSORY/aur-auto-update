@@ -81,12 +81,11 @@ srcinfo_deps() {
     | grep -vE '^\$|^$' || true
 }
 
-# PKGBUILD 里的 _gh_mirror 是 URL 前缀："${_gh_mirror}${url}"，默认值是面向
-# 国内的 cdn.gh-proxy.org。CI runner 在美国，未必通得了国内镜像。
+# PKGBUILD 现已直连 GitHub。这里保留旧版镜像前缀的剥离逻辑，仅为兼容
+# AUR 上尚未更新、source 仍挂着镜像前缀的旧包。
 #
-# 与其和前缀变量较劲（${VAR:-默认} 会把空串回落成默认，没法表示"不要前缀"），
-# 不如先把 source 直连 GitHub 下载到 SRCDEST：makepkg 发现缓存命中就不再下载，
-# 前缀写什么都不影响。直连失败再回落到镜像。
+# 先把 source 直连 GitHub 下载到 SRCDEST：makepkg 发现缓存命中就不再下载。
+# 直连失败再退回 source 里原本的 URL（旧包可能是镜像）。
 #
 # 文件名规则与 makepkg 一致：source 写成 "文件名::URL" 时用文件名，否则取
 # URL 的 basename。
