@@ -9,10 +9,8 @@
 #   本包把它改名 zedg，延续旧版命令名；提示信息改写成 Arch 的说法。
 #   桌面项只注册 zedg，不占用 /usr/bin/zed（属 zfs-utils），故不与 extra/zed 冲突。
 #
-# 迁移记录：旧版上游 x6nux-oss/zed-globalization 已停维护（tar.gz 布局、zedg 命名），
-#   2026-12 起改由 LI-NA/zed-i18n 提供（13 语言合成包，UI 跟随系统语言，
-#   settings 的 ui_locale 可切换）。本 PKGBUILD 由 bootstrap 模板渲染，
-#   packages/pkg-zed-private-bin.sh 每次更新都从模板重写，不依赖 AUR 上旧内容。
+# 本 PKGBUILD 由 bootstrap/zed-private-bin/ 模板渲染；packages/pkg-zed-private-bin.sh
+# 每次更新都从模板整份重写，不依赖 AUR 上的现有内容。
 pkgname=zed-private-bin
 pkgver=1.31.0+i18n.1
 pkgrel=1
@@ -27,8 +25,8 @@ depends=(
 )
 optdepends=('org.freedesktop.secrets: 保持 Zed 账号登录状态')
 provides=("zed=${pkgver%%+*}" 'zed-i18n')
-# 上游 deb 与本包装的是同一个编辑器，只能装一个；zedg / zed-globalization 是
-# 旧版（x6nux 上游）在 AUR 上的包，文件重叠，显式排除。
+# 上游 deb 与本包装的是同一个编辑器，只能装一个；zedg / zed-globalization 装的是
+# 同一个 GUI 主程序，文件重叠，显式排除。
 conflicts=(
   'zed' 'zed-bin' 'zed-git' 'zed-preview-bin' 'zed-i18n' 'zed-i18n-bin'
   'zedg' 'zed-globalization'
