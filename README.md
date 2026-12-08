@@ -15,7 +15,7 @@
 | `oplus-connect-private-bin` | YuKongA/oplus-connect（本仓库 build-oplus 自编译） | 本仓库 GitHub Release | CI 用 cachyos-v3 编译出 `.pkg.tar.zst` 发到 `oplus-connect-latest`，AUR 包重打包它；版本=上游 git rev-count `1.0.0.r<N>.g<sha>`，checksum 取 Release asset digest |
 | `misterdownloadmanager-private-bin` | anefzaoui/misterdownloadmanager | release | 预编译 Linux tar.gz 重打包，checksum 取上游 `SHA256SUMS.txt`；上游 tar.gz 不含 `.desktop`/图标，由 PKGBUILD 补 |
 | `umbriel-git-v3-bin` | noctalia-dev/umbriel（本仓库 build-umbriel 自编译） | 本仓库 GitHub Release | CI 用 `cachyos/cachyos-v3` 编译出 `.pkg.tar.zst` 发到 `umbriel-latest`，AUR 包重打包它；版本=上游 git rev-count `0.1.0.r<N>.g<sha>`，checksum 取 Release asset digest。上游无 tag/release，只跟 main |
-| `zed-private-bin` | x6nux-oss/zed-globalization | release | Zed 汉化版预编译 tar.gz 重打包，仅 x86_64；`-pre` 预发布被 `/releases/latest` 过滤。上游 tar 里 `usr/bin/zedg` 是 GUI 主程序、`usr/libexec/zedg` 是 CLI，安装时前者放 `/usr/libexec/zed-editor`（保住 RPATH `$ORIGIN/../lib/zedg`），CLI 放 `/usr/bin/zedg`；不装上游的 `zed` 软链，故不与 `extra/zed` 冲突。checksum 取上游 `sha256sums.txt` |
+| `zed-private-bin` | LI-NA/zed-i18n | release | Zed 多语言版（13 语言合成包）Debian 包重打包，仅 x86_64。版本用 deb control 的 `1.31.0+i18n.1` 写法（tag 是 `v1.31.0-i18n.1`）。上游 deb 是 `usr/lib/zed-i18n/` 下的自包含树，启动脚本 `usr/bin/zed-i18n` 改名为 `zedg`；不装随包的 9 个 Ubuntu 库，也不装 `zed` 软链，故不与 `extra/zed` 冲突。每次更新从 `bootstrap/zed-private-bin/` 模板整份重写 PKGBUILD。checksum 取 release asset digest → 上游 `SHA256SUMS.txt` → 下载现算，三级回退。**2026-12 迁移**：旧上游 `x6nux-oss/zed-globalization` 已停维护 |
 
 craft 系列（14 个）：`wordcraft` `deckcraft` `photocraft` `vectorcraft` `filmcraft` `lightcraft` `pdfcraft` `effectcraft` `designcraft` `figcraft` `soundcraft` `cadcraft` `gridcraft` `texturecraft`，均为 `*-private-bin` 自用包，脚本由 `/tmp` 生成的统一模板派生。
 
