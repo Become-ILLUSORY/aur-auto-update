@@ -3,10 +3,9 @@
 #         （zed-i18n-linux-x86_64.deb + SHA256SUMS.txt）
 #   版本: tag v1.31.0-i18n.1 → pkgver 1.31.0+i18n.1（与 deb control 的 Version 同形）。
 #
-#   迁移（2026-12）：旧上游 x6nux-oss/zed-globalization 已停维护。本脚本不再
-#   对 AUR 上的旧 PKGBUILD 做字段替换，而是每次都从 bootstrap/zed-private-bin/
-#   的模板整份重写 PKGBUILD 再填版本/校验和。所以"从旧上游迁过来"和"日常跟着
-#   上游升版本"走的是同一条代码路径，迁一次就自动定型，之后不会退回旧布局。
+#   本脚本不对 AUR 上的现有 PKGBUILD 做字段替换，而是每次都从
+#   bootstrap/zed-private-bin/ 的模板整份重写再填版本/校验和 —— AUR 上的
+#   内容与模板不同时会被自动纠正，日常升版本与首次落地走同一条代码路径。
 #
 #   校验和来源优先级：release asset 的 digest（GitHub 侧算好的，免下载）
 #                     → 上游 SHA256SUMS.txt（9KB）
@@ -69,7 +68,7 @@ run() {
   # 版本相同就不比版本号，只比 digest：上游同 tag 重发资产时 sha256 会变，
   # 不变 pkgrel 已装该版本的用户不会升级。
   if [[ "$last_ver" == "$cur_ver" && "$sha" == "$cur_sha" ]]; then
-    # 即使无需更新也重渲染一次：保证 AUR 上是新模板（迁移的第一次运行走这里）
+    # 即使无需更新也重渲染一次：AUR 上内容偏离模板时会被自动纠正
     render_from_template "$cur_ver" "$cur_rel" "$sha" || return 1
     echo "  -> 版本与 sha256 均一致，仅按模板重写 PKGBUILD"
   else
