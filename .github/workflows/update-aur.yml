@@ -14,6 +14,10 @@ on:
         description: '强制重建 umbriel（忽略 BUILD_SHA 对比）'
         type: boolean
         default: false
+      packages:
+        description: '只跑指定包（空格分隔，如 packages/pkg-zed-v3-bin.sh；留空=全部）'
+        type: string
+        default: ''
 
 jobs:
   update:
@@ -22,6 +26,9 @@ jobs:
     # digest，必须先等新产物发布完，否则吃不到重新编译的结果（digest 对不上）。
     # if: always() 保证 build job 失败时其余包不受影响照常更新。
     needs: [build-oplus, build-umbriel]
+    # 指定了 packages 时不再等 build-oplus / build-umbriel（它们各要跑很久的
+    # 源码编译）。GitHub 会在 needs 的 job 结束后才评估 if，故配合下面的
+    # 条件：只要不是「被 needs 拦住」，就照常跑。
     if: always()
     container:
       image: archlinux:latest
@@ -52,7 +59,13 @@ jobs:
           runuser -u builder -- git config --global user.email "becomeillusory@gmail.com"
 
       - name: 检查并更新所有包
-        run: runuser -u builder -- env GIT_SSH_COMMAND='ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i /home/builder/.ssh/aur_key' bash update-all.sh > update.log 2>&1 || { tail -50 update.log; exit 1; }
+        env:
+          PKGS: ${{ inputs.packages }}
+        run: |
+          # PKGS 为空时 update-all.sh 跑全部包；非空时只跑指定脚本。
+          runuser -u builder -- env \
+            GIT_SSH_COMMAND='ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i /home/builder/.ssh/aur_key' \
+            bash update-all.sh $PKGS > update.log 2>&1 || { tail -50 update.log; exit 1; }
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -86,6 +99,8 @@ jobs:
     # （runner 是带 AVX-512 的 Xeon），会把 zmm 指令编进二进制，无 AVX-512 的
     # AMD CPU（如 6800H）直接 SIGILL 打不开。官方 rust 默认 x86-64 baseline
     # 天然无 AVX-512。
+    # 指定了 packages（只跑个别包）时跳过源码编译，否则 update 要干等它们。
+    if: inputs.packages == ''
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
@@ -247,6 +262,8 @@ jobs:
     # main 有新 commit 就用 cachyos-v3 容器重编译出 .pkg.tar.zst，发布到本仓库
     # GitHub Release（tag: umbriel-latest）。跳过判断用 release body 里的 BUILD_SHA。
     # 容器用 cachyos/cachyos-v3：x86-64-v3 优化包（用户在跑 CachyOS）。
+    # 指定了 packages（只跑个别包）时跳过源码编译，否则 update 要干等它们。
+    if: inputs.packages == ''
     runs-on: ubuntu-latest
     container:
       image: cachyos/cachyos-v3:latest

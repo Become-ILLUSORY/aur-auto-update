@@ -160,11 +160,28 @@ run_one() {
   summary_add "$pkg" "$action" "$ver" "$note"
 }
 
-# 支持指定的包脚本，否则跑全部
+# 支持指定的包，否则跑全部。参数可以是纯包名（zed-v3-bin）、
+# 文件名（pkg-zed-v3-bin.sh）或相对路径（packages/pkg-zed-v3-bin.sh），
+# 便于手动单跑某个包。
+resolve_target() {
+  local a="$1"
+  [[ -f "$a" ]] && { realpath "$a"; return; }
+  [[ -f "$ROOT/packages/$a" ]] && { realpath "$ROOT/packages/$a"; return; }
+  [[ -f "$ROOT/packages/pkg-$a.sh" ]] && { realpath "$ROOT/packages/pkg-$a.sh"; return; }
+  return 1
+}
+
 if [[ $# -eq 0 ]]; then
   mapfile -t targets < <(compgen -G "$ROOT/packages/*.sh" | sort)
 else
-  targets=("$@")
+  targets=()
+  for a in "$@"; do
+    if c="$(resolve_target "$a")"; then
+      targets+=("$c")
+    else
+      echo "配置不存在: $a"
+    fi
+  done
 fi
 
 for conf in "${targets[@]}"; do
