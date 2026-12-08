@@ -61,13 +61,13 @@ jobs:
       - name: 检查并更新所有包
         env:
           PKGS: ${{ inputs.packages }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # PKGS 为空时 update-all.sh 跑全部包；非空时只跑指定脚本。
+          # 注意 runuser -- env 会清空环境，PKGS 必须在命令行展开（此处已展开）。
           runuser -u builder -- env \
             GIT_SSH_COMMAND='ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i /home/builder/.ssh/aur_key' \
-            bash update-all.sh $PKGS > update.log 2>&1 || { tail -50 update.log; exit 1; }
-        env:
-          GH_TOKEN: ${{ github.token }}
+            bash update-all.sh ${PKGS:-} > update.log 2>&1 || { tail -50 update.log; exit 1; }
 
       - name: 汇总
         run: |
