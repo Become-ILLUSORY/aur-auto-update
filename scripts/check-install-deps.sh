@@ -23,6 +23,7 @@
 set -uo pipefail
 
 AUR_BASE="${AUR_BASE:-https://aur.archlinux.org}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${OUT:-/tmp/install-check}"
 SUMMARY="${REPORT:-}"
 BUILD_USER="${BUILD_USER:-builder}"
@@ -255,7 +256,16 @@ for pkg in "${PKGS[@]}"; do
   mkdir -p "$work"
 
   reset_to_baseline
-  if ! git clone --depth 1 -q "$AUR_BASE/$pkg.git" "$work/repo" 2>"$work/clone.err"; then
+  # 与 check-deps.sh 一致：AUR 上尚未建仓的新包（首次 push 前）只能从本仓库的
+  # bootstrap/ / build/ 取初版 PKGBUILD，否则 clone 到的是空仓库，构建必然失败。
+  if [[ -f "$ROOT/bootstrap/$pkg/PKGBUILD" ]]; then
+    mkdir -p "$work/repo"
+    cp "$ROOT/bootstrap/$pkg/PKGBUILD" "$work/repo/PKGBUILD"
+    [[ -f "$ROOT/bootstrap/$pkg/.SRCINFO" ]] && cp "$ROOT/bootstrap/$pkg/.SRCINFO" "$work/repo/.SRCINFO"
+  elif [[ -f "$ROOT/build/$pkg/PKGBUILD" ]]; then
+    mkdir -p "$work/repo"
+    cp "$ROOT/build/$pkg/PKGBUILD" "$work/repo/PKGBUILD"
+  elif ! git clone --depth 1 -q "$AUR_BASE/$pkg.git" "$work/repo" 2>"$work/clone.err"; then
     printf '%s\t%s\t%s\tERROR\n' "$pkg" "clone 失败" "-" >> "$TSV"
     echo "  !! 克隆 AUR 仓库失败"
     continue
