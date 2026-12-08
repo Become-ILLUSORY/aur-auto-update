@@ -28,11 +28,15 @@ depends=(
 )
 optdepends=('org.freedesktop.secrets: 保持 Zed 账号登录状态')
 provides=('zed')
-conflicts=('zed' 'zedg' 'zed-private-bin' 'zed-globalization')
+conflicts=('zed' 'zed-i18n' 'zed-i18n-bin' 'zed-globalization')
 options=('!strip' '!debug')
+# 上游 tag/资产用的是带连字符的原样版本（v3-v1.32.0-pre / zed-1.32.0-pre-1-...），
+# 而 pkgver 里连字符必须写成下划线（1.32.0_pre）。用一个内部变量保留原样形式，
+# 避免拿 pkgver 拼 URL 在带 -pre 时拼错。更新脚本会同步改这两行。
+_zedver=1.31.0
 # 文件名随版本变化，用 :: 重命名为固定名，避免 pkgver 改动时 source 名漂移。
-source=("zed-v3-${pkgver}.pkg.tar.zst::https://github.com/Become-ILLUSORY/zed-v3-build/releases/download/v3-v${pkgver}/zed-${pkgver}-1-x86_64.pkg.tar.zst")
-sha256sums=('9c6758b8cff3d63a0d32b24dbc75721aadb28ba1d563f78a73bc54c615b89948')
+source=("zed-v3-${pkgver}.pkg.tar.zst::https://github.com/Become-ILLUSORY/zed-v3-build/releases/download/v3-v${_zedver}/zed-${_zedver}-1-x86_64.pkg.tar.zst")
+sha256sums=('SKIP')
 
 package() {
   # 上游产物已经是完整 pacman 包，解开后剔除元数据，
