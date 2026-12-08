@@ -1,9 +1,11 @@
 # Maintainer: illusory <becomeillusory@gmail.com>
 # 自用维护：Zed 汉化版的 x86-64-v3 自编译重打包版。
 #   与 zed-private-bin 的区别：
-#     zed-private-bin  = 重打包 x6nux-oss/zed-globalization 的通用 x86_64 产物
-#     zed-v3-bin       = 重打包 Become-ILLUSORY/zed-v3-build 的 x86-64-v3 自编译产物
-#   两者提供同名软件（provides=zed），只能装其一，故显式 conflicts。
+#     zed-private-bin = 重打包 LI-NA/zed-i18n 的 Ubuntu deb，装 /usr/bin/zedg，
+#                        provides=zedg，不冲突官方 zed，多语言合成包
+#     zed-v3-bin      = 重打包 Become-ILLUSORY/zed-v3-build 的 .pkg.tar.zst，
+#                       装 /usr/bin/zed，provides=zed，与官方 zed 互斥
+#   两者文件零重叠（zed vs zedg），可以同时安装。
 #
 #   上游是 .pkg.tar.zst（已是完整 pacman 包），直接解包重装，
 #   布局由我们的构建脚本按官方 docs/src/development/linux.md 决定：

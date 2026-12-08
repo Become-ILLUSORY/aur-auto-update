@@ -125,10 +125,23 @@ run_one() {
   local state="$(git -C "$wd" status --porcelain)"
   local action note=""
   if (( created )); then
-    # 首次建仓已经 push 过初版，工作区干净、HEAD 也没有新提交，
-    # 落到下面的"无更新"分支会误报成"上游无新版本"。
+    # 首次建仓已 push 过 bootstrap 初版。但 run() 之后可能又改动了工作区
+    # （比如填真实校验和、重渲染模板），这些改动必须再推一次，否则 AUR 上
+    # 留下的就是初版模板（sha256sums=('SKIP')）。
     action="首次建仓"
-    note="$([[ "${AUR_PUSH:-1}" == "1" ]] && echo 'bootstrap 初版已推送' || echo 'dry-run，未 push')"
+    if [[ -n "$state" && "${AUR_PUSH:-1}" == "1" ]]; then
+      local push_rc=0
+      pushd "$wd" >/dev/null
+        aur_push_if_changed "chore(${pkg}): initial import" || push_rc=$?
+      popd >/dev/null
+      if (( push_rc != 0 )); then
+        action="失败"; note="首次建仓后 push 修订失败（rc=$push_rc）"
+      else
+        note="bootstrap 初版 + 修订已推送"
+      fi
+    else
+      note="$([[ "${AUR_PUSH:-1}" == "1" ]] && echo 'bootstrap 初版已推送' || echo 'dry-run，未 push')"
+    fi
   elif [[ -z "$state" ]]; then
     action="无更新"
     note="上游无新版本，AUR 已是最新"
