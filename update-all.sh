@@ -65,7 +65,7 @@ run_one() {
 
   echo "===== [$pkg] 开始 ====="
   local wd="$WORK/$pkg"
-  local exist_rc=0
+  local exist_rc=0 created=0
   aur_exist "$pkg" || exist_rc=$?
   if (( exist_rc == 0 )); then
     if ! aur_clone "$pkg" "$wd"; then
@@ -79,6 +79,7 @@ run_one() {
     return 0
   else
     echo "  [$pkg] AUR 仓库不存在，首次建仓"
+    created=1
     if ! init_pkg_repo "$pkg" "$wd"; then
       summary_add "$pkg" "失败" "-" "bootstrap 文件中缺 PKGBUILD/"
       return 0
@@ -123,7 +124,12 @@ run_one() {
 
   local state="$(git -C "$wd" status --porcelain)"
   local action note=""
-  if [[ -z "$state" ]]; then
+  if (( created )); then
+    # 首次建仓已经 push 过初版，工作区干净、HEAD 也没有新提交，
+    # 落到下面的"无更新"分支会误报成"上游无新版本"。
+    action="首次建仓"
+    note="$([[ "${AUR_PUSH:-1}" == "1" ]] && echo 'bootstrap 初版已推送' || echo 'dry-run，未 push')"
+  elif [[ -z "$state" ]]; then
     action="无更新"
     note="上游无新版本，AUR 已是最新"
   elif [[ "${AUR_PUSH:-1}" == "1" ]]; then
