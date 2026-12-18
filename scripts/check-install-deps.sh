@@ -262,6 +262,10 @@ for pkg in "${PKGS[@]}"; do
     mkdir -p "$work/repo"
     cp "$ROOT/bootstrap/$pkg/PKGBUILD" "$work/repo/PKGBUILD"
     [[ -f "$ROOT/bootstrap/$pkg/.SRCINFO" ]] && cp "$ROOT/bootstrap/$pkg/.SRCINFO" "$work/repo/.SRCINFO"
+    # 可选安装脚本（pkgname.install）也要带上，makepkg 打包时会复制它
+    for f in "$ROOT/bootstrap/$pkg"/*.install; do
+      [[ -f "$f" ]] && cp "$f" "$work/repo/"
+    done
   elif [[ -f "$ROOT/build/$pkg/PKGBUILD" ]]; then
     mkdir -p "$work/repo"
     cp "$ROOT/build/$pkg/PKGBUILD" "$work/repo/PKGBUILD"

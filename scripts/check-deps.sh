@@ -43,6 +43,10 @@ for pkg in "${PKGS[@]}"; do
   # 都没有才回退到 AUR。
   if [[ -f "$ROOT/bootstrap/$pkg/PKGBUILD" ]]; then
     cp "$ROOT/bootstrap/$pkg/PKGBUILD" "$work/PKGBUILD"
+    # 可选安装脚本（pkgname.install）也一并带入，否则 makepkg 会因缺文件失败
+    for f in "$ROOT/bootstrap/$pkg"/*.install; do
+      [[ -f "$f" ]] && cp "$f" "$work/"
+    done
   elif [[ -f "$ROOT/build/$pkg/PKGBUILD" ]]; then
     cp "$ROOT/build/$pkg/PKGBUILD" "$work/PKGBUILD"
   elif ! curl -fsSL --retry 3 --max-time 60 \

@@ -43,6 +43,11 @@ init_pkg_repo() {
   [[ -f "$ROOT/bootstrap/$pkg/PKGBUILD" ]] || { echo "  !! bootstrap/$pkg 缺失，跳过建仓"; return 1; }
   mkdir -p "$dir"
   cp "$ROOT/bootstrap/$pkg/PKGBUILD" "$ROOT/bootstrap/$pkg/.SRCINFO" "$dir/"
+  # 可选安装脚本（pkgname.install）：有则一并纳入首次提交
+  local f
+  for f in "$ROOT/bootstrap/$pkg"/*.install; do
+    [[ -f "$f" ]] && cp "$f" "$dir/"
+  done
   git -C "$dir" init -b master -q
   git -C "$dir" config user.name "Become-ILLUSORY"
   git -C "$dir" config user.email "becomeillusory@gmail.com"
